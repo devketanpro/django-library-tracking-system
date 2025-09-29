@@ -52,3 +52,33 @@ class MemberViewSet(viewsets.ModelViewSet):
 class LoanViewSet(viewsets.ModelViewSet):
     queryset = Loan.objects.all()
     serializer_class = LoanSerializer
+
+    @action(detail=True, methods=['post'])
+    def extend_due_date(self, request, pk=None):
+        loan = self.get_object()
+        additional_days = request.data.get("additional_days")
+
+        # Validating loan is not overdue
+        if loan.due_date < timezone.now().date():
+            return Response(
+                {"error": "Cannot extend due date. Loan is already overdue."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Validating additional days
+        try:
+            additional_days = int(additional_days)
+            if additional_days < 0:
+                raise ValueError
+        except (ValueError, TypeError):
+            return Response(
+                {"error": "Additional days must be a positive integer."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Extending due date
+        loan.due_date += timezone.timedelta(days=additional_days)
+        loan.save()
+
+        serializer = self.get_serializer(loan)
+        return Response(serializer.data, status=status.HTTP_200_OK)

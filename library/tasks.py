@@ -2,6 +2,7 @@ from celery import shared_task
 from .models import Loan
 from django.core.mail import send_mail
 from django.conf import settings
+from django.utils import timezone
 
 @shared_task
 def send_loan_notification(loan_id):
@@ -16,5 +17,28 @@ def send_loan_notification(loan_id):
             recipient_list=[member_email],
             fail_silently=False,
         )
+    except Loan.DoesNotExist:
+        pass
+
+
+@shared_task
+def check_overdue_loans():
+    try:
+        today = timezone.now().date()
+        overdue_loans = Loan.objects.filter(is_returned=False, due_date__lt=today)
+
+        for loan in overdue_loans:
+            subject = "Library Loan Overdue Reminder"
+            message = f"Dear {loan.member}, \n\n"\
+            f"The book '{loan.book.title}' was due on {loan.due_date}."\
+            f"Please return it as soon as possible.\n\nThank You."
+            recipient = [loan.member.user.email]
+            send_mail(
+                subject,
+                message,
+                settings.DEFAULT_FROM_EMAIL,
+                recipient,fail_silently=False
+            )
+
     except Loan.DoesNotExist:
         pass
